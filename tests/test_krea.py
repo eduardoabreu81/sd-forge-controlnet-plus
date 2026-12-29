@@ -16,7 +16,7 @@ from tiny import build, patcher_for
 
 from lib_cnplus import hooks, lora, reference
 from lib_cnplus.krea.forward import KreaRun, attach
-from lib_cnplus.krea.patcher import KreaPoseLora
+from lib_cnplus.krea.patcher import KreaDepthLora, KreaPoseLora
 
 SIZE = dict(features=64, tdim=32, txtdim=32, heads=2, kvheads=1, multiplier=2, layers=3, txtlayers=3, txtheads=2,
             txtkvheads=2)
@@ -207,6 +207,93 @@ class Pose(Krea):
         for keys in (["diffusion_model.layers.0.proj.q.lora_A.weight"], ["blocks.0.attn.wq.weight"],
                      ["diffusion_model.blocks.0.self_attn.q_proj.lora_A.weight"]):
             self.assertIsNone(KreaPoseLora.try_build_from_state_dict(dict.fromkeys(keys), "x"))
+
+
+class Depth(Krea):
+    KEYS = "A", "B"
+
+    def setUp(self):
+        super().setUp()
+        g = torch.Generator().manual_seed(4)
+        self.tensors = lora_tensors(self.model, *self.KEYS)
+        self.tensors["first.weight"] = torch.randn(SIZE["features"], 128, generator=g) * 0.1
+        self.tensors["first.bias"] = torch.randn(SIZE["features"], generator=g) * 0.1
+        self.path = self.save(self.tensors, "depth-control-lora.safetensors")
+
+    def run_unit(self, image=None, strength=1.0, start=0.0, end=1.0, x=None, mask=None):
+        engine = Engine(self.model)
+        process = Process(engine)
+        patcher = KreaDepthLora.try_build_from_state_dict(self.tensors, self.path)
+        patcher.strength, patcher.start_percent, patcher.end_percent = strength, start, end
+        patcher.process_before_every_sampling(process, self.image if image is None else image, mask,
+                                              x=self.x if x is None else x)
+        return engine.forge_objects.unet, process
+
+    def by_hand(self, latent, x=None, strength=1.0, sigma=0.6):
+        """The author's surgery on Forge's own model: a 128-wide input layer, and its forward on the noisy and the
+        control channels side by side, which gives the same tokens as joining them afterwards."""
+        x = self.x if x is None else x
+        model = merged(self.tensors, *self.KEYS, strength=strength)
+        first = torch.nn.Linear(128, SIZE["features"])
+        first.weight.data, first.bias.data = self.tensors["first.weight"].clone(), self.tensors["first.bias"].clone()
+        model.first = first
+        latent = latent.repeat(x.shape[0] // latent.shape[0], 1, 1, 1).unsqueeze(2)
+        with torch.inference_mode():
+            return model(torch.cat((x, latent), dim=1), torch.full((x.shape[0],), sigma),
+                         self.context[:x.shape[0]].clone())
+
+    def test_a_unit(self):
+        for strength in (1.0, 0.6):
+            unet, process = self.run_unit(strength=strength)
+            self.assertEqual(process.comments, [])
+            got, expected = self.sample(unet), self.by_hand(self.latent, strength=strength)
+            self.assertTrue(torch.allclose(got, expected, atol=1e-5), float((got - expected).abs().max()))
+        self.assertFalse(torch.allclose(got, self.sample(patcher_for(self.model)), atol=1e-2))
+
+    def test_odd_sizes(self):
+        x = torch.randn(1, 16, 1, 5, 7)
+        unet, _ = self.run_unit(image=torch.rand(1, 3, 40, 56), x=x)
+        self.assertEqual(self.sample(unet, x).shape, x.shape)
+
+    def test_a_control_image_per_picture(self):
+        pair = torch.cat([self.image, 1 - self.image])
+        together = self.sample(self.run_unit(image=pair)[0])
+        latents = torch.cat([FakeVAE.first_stage_model.process_in(FakeVAE().encode(i[None].movedim(1, -1))).squeeze(2)
+                             for i in pair])
+        self.assertTrue(torch.allclose(together, self.by_hand(latents), atol=1e-5))
+
+    def test_steps(self):
+        """Outside its steps, the model's own input layer is back; the LoRA stays, as its author's nodes do."""
+        unet, process = self.run_unit(end=0.5)
+        self.assertEqual(process.comments, [])
+        self.assertTrue(torch.allclose(self.sample(unet, sigma=0.6), self.by_hand(self.latent), atol=1e-5))
+        only_lora = merged(self.tensors, *self.KEYS)
+        sigma = torch.full((2,), 0.4)
+        with torch.inference_mode():
+            expected = only_lora(self.x.clone(), sigma, self.context.clone())
+        self.assertTrue(torch.allclose(self.sample(unet, sigma=0.4), expected, atol=1e-5))
+
+    def test_with_a_pose_unit(self):
+        unet, _ = self.run_unit()
+        depth = self.sample(unet)
+        hooks.add_run(unet, KreaRun(reference=self.latent))
+        self.assertFalse(torch.allclose(self.sample(unet), depth, atol=1e-3))
+
+    def test_files_and_messages(self):
+        self.assertIsNone(KreaPoseLora.try_build_from_state_dict(self.tensors, "x"))
+        renamed = {f"diffusion_model.{k}".replace(".A", ".lora_A.weight").replace(".B", ".lora_B.weight"): v
+                   for k, v in self.tensors.items()}
+        self.assertIsNone(KreaPoseLora.try_build_from_state_dict(renamed, "x"))
+        self.assertIsNotNone(KreaDepthLora.try_build_from_state_dict(renamed, "x"))
+        mine, theirs = KreaDepthLora.split(self.tensors)[0], KreaDepthLora.split(renamed)[0]
+        self.assertEqual(set(mine), set(theirs))
+        pose = lora_tensors(self.model, *Pose.KEYS)
+        self.assertIsNone(KreaDepthLora.try_build_from_state_dict(pose, "x"))
+        self.tensors["first.weight"] = torch.randn(SIZE["features"], 192)
+        self.path = self.save(self.tensors, "wider.safetensors")
+        unet, process = self.run_unit(mask=torch.ones(1, 1, 8, 8))
+        self.assertEqual(hooks.runs(unet), [])
+        self.assertIn("input layer takes 192", process.comments[1])
 
 
 if __name__ == "__main__":

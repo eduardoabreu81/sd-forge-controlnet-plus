@@ -19,12 +19,13 @@ else:
         from modules_forge.shared import add_supported_control_model
 
         from lib_cnplus import reference
-        from lib_cnplus.krea.patcher import KreaPoseLora
+        from lib_cnplus.krea.patcher import KreaDepthLora, KreaPoseLora
         from lib_cnplus.moss.patcher import MossControlLora
         from lib_cnplus.qwen21.patcher import QwenImage21ControlPatcher
         from lib_cnplus.zimage.patcher import ZImageControlPatcher
 
-        for patcher in (QwenImage21ControlPatcher, ZImageControlPatcher, MossControlLora, KreaPoseLora):
+        for patcher in (QwenImage21ControlPatcher, ZImageControlPatcher, MossControlLora, KreaPoseLora,
+                        KreaDepthLora):
             add_supported_control_model(patcher)
         ENABLED = True
     except Exception:

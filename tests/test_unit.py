@@ -26,6 +26,7 @@ from lib_controlnet.external_code import ControlNetUnit
 from modules.processing import StableDiffusionProcessing, StableDiffusionProcessingTxt2Img
 from modules_forge.shared import supported_control_models, supported_preprocessors
 from test_qwen21 import H, W, base_model, branch, patcher_for
+import test_krea
 import test_moss
 import test_zimage
 
@@ -291,10 +292,49 @@ class Units(unittest.TestCase):
                     self.assertNotIn("get_learned_conditioning", engine.__dict__)
         self.assertIsNone(reference._encoded)
 
+    def test_krea_units(self):
+        """Pose and depth together, the way Forge runs a generation."""
+        from backend.args import dynamic_args
+
+        from lib_cnplus import lora
+
+        self.addCleanup(dynamic_args.reset)
+        self.addCleanup(lora._FILES.clear)
+        load = mock.patch("lib_cnplus.krea.patcher.memory_management.load_model_gpu", lambda *a: None)
+        load.start()
+        self.addCleanup(load.stop)
+        base = test_krea.base_model()
+        pose = test_krea.lora_tensors(base, *test_krea.Pose.KEYS)
+        depth = test_krea.lora_tensors(base, "A", "B", seed=5)
+        depth["first.weight"], depth["first.bias"] = torch.randn(64, 128), torch.randn(64)
+        for name, tensors in (("krea2_turbo_openpose_controlnet", pose), ("depth-control-lora", depth)):
+            path = str(Path(self.folder.name) / f"{name}.safetensors")
+            save_file(tensors, path)
+            global_state.controlnet_filename_dict[name] = path
+        engine = test_krea.Engine(base)
+        engine.is_sdxl = False
+        p, units = self.process(), [self.unit(), self.unit()]
+        p.__dict__.update(test_model=engine, iteration=0)
+        units[0].model, units[1].model = "krea2_turbo_openpose_controlnet", "depth-control-lora"
+        controlnet, plus = CONTROLNET.ControlNetForForgeOfficial(), PLUS.ControlNetPlus()
+        plus.before_process(p)
+        controlnet.process(p, *units)
+        plus.process_batch(p)
+        engine.get_learned_conditioning(["a dancer"])
+        # the depth map is not for the text encoder
+        self.assertEqual(engine.calls[0][0], "Picture 1: <image>a dancer")
+        x = torch.randn(1, 16, 1, H * 2, W * 2)
+        controlnet.process_before_every_sampling(p, *units, x=x, noise=x)
+        plus.process_before_every_sampling(p, x=x, noise=x)
+        runs = hooks.runs(engine.forge_objects.unet)
+        self.assertEqual([r.reference is None for r in runs], [False, True])
+        self.assertEqual(p.comments, {})
+        self.assertEqual(len(engine.forge_objects.unet.patches), 3 * len(test_krea.LAYERS))
+
     def test_entry_point(self):
         self.assertTrue(PLUS.ENABLED)
-        self.assertEqual([c.__name__ for c in supported_control_models[:3]],
-                         ["MossControlLora", "ZImageControlPatcher", "QwenImage21ControlPatcher"])
+        self.assertEqual([c.__name__ for c in supported_control_models[:5]],
+                         ["KreaDepthLora", "KreaPoseLora", "MossControlLora", "ZImageControlPatcher", "QwenImage21ControlPatcher"])
         openpose = types.SimpleNamespace(name="openpose", tags=["OpenPose"], model_filename_filters=["openpose"])
         with mock.patch.dict(supported_preprocessors, {"openpose": openpose}), mock.patch.object(
                 global_state, "controlnet_names", ["None", "moss_image_sft_pose_control_lora"]):

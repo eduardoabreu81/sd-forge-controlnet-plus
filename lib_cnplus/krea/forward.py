@@ -50,8 +50,11 @@ def _tokens(x, patch):
 
 
 def _batch(latent, x):
+    """One latent per picture: Forge joins the prompt and the negative prompt into one batch."""
     latent = latent.to(device=x.device, dtype=x.dtype)
-    return latent if latent.shape[0] == x.shape[0] else latent[:1].expand(x.shape[0], *latent.shape[1:])
+    if x.shape[0] % latent.shape[0]:
+        latent = latent[:1]
+    return latent.repeat(x.shape[0] // latent.shape[0], 1, 1, 1)
 
 
 def _positions(frame, height, width, batch, device):
