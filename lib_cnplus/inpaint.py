@@ -47,3 +47,10 @@ class FlowInpaintOnly:
         # Forge's preprocessor pastes the picture back with these when the images are done
         self._preprocessor.image, self._preprocessor.mask, self._preprocessor.latent = cond, mask, latent
         return cond * (1 - mask) - mask, None
+
+    def process_after_every_sampling(self, process, params, result, *args, **kwargs):
+        """Forge's preprocessor pastes the picture back outside the mask; Qwen-Image 2.1's pictures have an alpha."""
+        picture = self._preprocessor.image
+        if picture is not None and any(image.shape[0] == 4 for image in result.images) and picture.shape[1] == 3:
+            self._preprocessor.image = torch.cat([picture, torch.ones_like(picture[:, :1])], dim=1)
+        self._preprocessor.process_after_every_sampling(process, params, result, *args, **kwargs)

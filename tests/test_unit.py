@@ -171,11 +171,14 @@ class Units(unittest.TestCase):
         self.assertTrue(torch.allclose(mixed[:, :, 3:], (0.75 * latent + 0.25 * noise)[:, :, 3:], atol=1e-4))
         kept = unet.model_options["sampler_post_cfg_function"][-1]({"denoised": x})
         self.assertTrue(torch.allclose(kept[:, :, 3:], latent[:, :, 3:], atol=1e-4))
-        made = types.SimpleNamespace(images=[torch.zeros(3, H * 16, W * 16)])
-        script.postprocess_batch_list(p, made, unit)
         picture = torch.from_numpy(self.picture / 255.0).float().movedim(-1, 0)
-        self.assertTrue(torch.allclose(made.images[0][:, -16:], picture[:, -16:], atol=1e-3))
-        self.assertEqual(made.images[0][:, :16].abs().max(), 0)
+        for channels in (3, 4):  # Qwen-Image 2.1's pictures have an alpha
+            made = types.SimpleNamespace(images=[torch.zeros(channels, H * 16, W * 16)])
+            script.postprocess_batch_list(p, made, unit)
+            self.assertEqual(made.images[0].shape[0], channels)
+            self.assertTrue(torch.allclose(made.images[0][:3, -16:], picture[:, -16:], atol=1e-3))
+            self.assertTrue(bool((made.images[0][3:, -16:] == 1).all()))
+            self.assertEqual(made.images[0][:, :16].abs().max(), 0)
 
     def test_an_inpaint_unit_without_a_mask(self):
         p, _ = self.run_units(self.unit("inpaint_only"))
