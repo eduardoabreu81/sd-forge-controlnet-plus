@@ -26,6 +26,8 @@ Use the ControlNets of newer models in Forge Neo's own **ControlNet Integrated**
 | **MOSS-Image** | Control LoRAs by thedeoxen (290 MB each): [pose](https://huggingface.co/thedeoxen/MOSS-Image-pose-control-lora), [depth](https://huggingface.co/thedeoxen/MOSS-Image-depth-control-lora), [canny](https://huggingface.co/thedeoxen/MOSS-Image-canny-control-lora), [lineart](https://huggingface.co/thedeoxen/MOSS-Image-lineart-control-lora), [scribble](https://huggingface.co/thedeoxen/MOSS-Image-scribble-control-lora), [normal](https://huggingface.co/thedeoxen/MOSS-Image-normal-control-lora), [segmentation](https://huggingface.co/thedeoxen/MOSS-Image-segmentation-control-lora) | One control each |
 | **Krea 2** | [Pose](https://huggingface.co/thedeoxen/Krea-2-pose-controlnet) (229 MB), [depth](https://huggingface.co/Patil/Krea-2-depth-controlnet) (862 MB) | One control each |
 
+You need one file for the model you use, not all of them. MOSS-Image's and Krea 2's are LoRAs inside, but there is nothing to add to the prompt: they go in the ControlNet folder and are picked in the unit, like the others.
+
 > [!Important]
 > No file of Forge Neo is changed, and its own ControlNets (SD 1.5, SDXL, Union, Anima) work as before.
 
@@ -134,7 +136,7 @@ AGPL-3.0 - see [LICENSE](LICENSE) and [NOTICE](NOTICE)
 
 Made with ❤️ for the Stable Diffusion community
 
-**[Wiki](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/wiki)** • **[Report Bug](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/issues)** • **[Request Feature](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/issues)** • **[☕ Ko-fi](https://ko-fi.com/eduardoabreu81)**
+**[📖 Wiki](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/wiki)** • **[Report Bug](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/issues)** • **[Request Feature](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/issues)** • **[☕ Ko-fi](https://ko-fi.com/eduardoabreu81)**
 
 <sub>More Forge Neo extensions at <a href="https://eduardoabreu81.github.io/">eduardoabreu81.github.io</a></sub>
 
