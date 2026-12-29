@@ -155,14 +155,15 @@ class ReferenceLoraPatcher(PlusPatcher):
         references = of(process)
         references.begin(process)
         image = same_images(cond.float().cpu())[:1].clamp(0, 1)
-        references.latents.append(self.encode_control(sd_model, image, height, width))
+        latent = self.encode_control(sd_model, image, height, width)
+        references.latents.append(latent)
         self.set_latents(sd_model, references.latents)
 
-        unet, found = self.patch(sd_model.forge_objects.unet)
+        unet, found = self.patch(sd_model.forge_objects.unet, latent)
         if not found:
             warn("the LoRA has no layer of this model, so it changes nothing")
         sd_model.forge_objects.unet = unet
 
-    def patch(self, unet):
-        """(the unet with the LoRA, how many layers it has)."""
+    def patch(self, unet, latent):
+        """(the unet with the LoRA, how many of its layers were found)."""
         return lora.apply(unet, lora.read(self.path), self.path, self.strength)
