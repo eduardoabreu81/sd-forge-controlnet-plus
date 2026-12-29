@@ -1,0 +1,12 @@
+ControlNet Plus for Forge Neo
+Copyright 2026 eduardoabreu81
+
+This extension is licensed under the GNU Affero General Public License v3.0 (see LICENSE).
+
+lib_cnplus/qwen21/model.py and lib_cnplus/qwen21/patch.py are ported from ComfyUI
+(https://github.com/Comfy-Org/ComfyUI, commit cf82f2ac9899a04303c1b7cdbbfb17e5c74d0733,
+comfy/ldm/qwen_image21/model.py and comfy_extras/nodes_model_patch.py), GNU General Public License v3.0.
+tests/reference/comfy_qwen21_control.py is ComfyUI's class, used only by the tests.
+
+The ControlNet weights are not part of this extension. Qwen-Image-2.1-Fun-Controlnet-Union is released by alibaba-pai
+under the Qwen Research License (https://huggingface.co/alibaba-pai/Qwen-Image-2.1-Fun-Controlnet-Union).
