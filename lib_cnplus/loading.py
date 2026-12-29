@@ -21,7 +21,8 @@ def _cache_size() -> int:
 
 
 def cached(path, computation_dtype, build):
-    """The ModelPatcher of a file. build(state_dict, metadata) returns (model class, arguments, name for the log)."""
+    """The ModelPatcher of a file. build(state_dict, metadata) returns (model class, arguments, name for the log);
+    it may change the keys of state_dict."""
     key = _key(path, computation_dtype)
     if key not in _CACHE:
         # room first: these models are several GB
@@ -43,7 +44,6 @@ def _load(path, computation_dtype, build):
     from backend.operations import using_forge_operations
     from backend.patcher.base import ModelPatcher
     from backend.state_dict import convert_quantization, detect_quantization, load_state_dict
-    from transformers.modeling_utils import no_init_weights
 
     state_dict, metadata = utils.load_torch_file(path, return_metadata=True)
     state_dict, metadata = convert_quantization(state_dict, metadata)
@@ -61,7 +61,7 @@ def _load(path, computation_dtype, build):
             device=load_device, model_params=utils.calculate_parameters(state_dict),
             supported_dtypes=[torch.bfloat16, torch.float16, torch.float32], weight_dtype=file_dtype)
 
-    with no_init_weights(), using_forge_operations(
+    with using_forge_operations(
             device=memory_management.cpu, dtype=storage_dtype, manual_cast_enabled=storage_dtype != computation_dtype,
             sd_dtype=file_dtype, extra_dtype=quantization):
         model = model_class(**arguments)

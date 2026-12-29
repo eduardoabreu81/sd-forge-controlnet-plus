@@ -12,8 +12,9 @@ from backend.patcher.unet import UnetPatcher
 from reference.comfy_qwen21_control import QwenImage21FunControl
 from safetensors.torch import save_file
 
+from lib_cnplus.patching import Hint
 from lib_cnplus.qwen21.model import QwenImage21ControlBranch, config_from, is_control_branch
-from lib_cnplus.qwen21.patch import ControlPatch, build_hint, registered
+from lib_cnplus.qwen21.patch import Qwen21Run, registered
 
 DIM, HEAD, BASE_BLOCKS, BLOCKS, H, W, TEXT = 64, 32, 8, 4, 6, 4, 5
 
@@ -115,7 +116,7 @@ class Qwen21Control(unittest.TestCase):
                               self.context if context is None else context, transformer_options=options)
 
     def patch(self, hint=None, **options):
-        return ControlPatch(self.branch, build_hint(self.control, None, None) if hint is None else hint, **options)
+        return Qwen21Run(self.branch, Hint(self.control) if hint is None else hint, **options)
 
     def test_matches_comfyui(self):
         comfy = branch(QwenImage21FunControl, attention_head_dim=HEAD, operations=Ops)
@@ -124,10 +125,10 @@ class Qwen21Control(unittest.TestCase):
 
         for refs in ([], [torch.randn(1, 64, 4, 4)]):
             dynamic_args.ref_latents = refs
-            for hint in (build_hint(self.control, None, None), build_hint(None, self.keep, self.source),
-                         build_hint(self.control, self.keep, self.source)):
+            for hint in (Hint(self.control), Hint(None, self.keep, self.source),
+                         Hint(self.control, self.keep, self.source)):
                 with torch.inference_mode():
-                    expected = comfy_run(self.model, comfy, self.x, self.sigma, self.context, hint, 0.8)
+                    expected = comfy_run(self.model, comfy, self.x, self.sigma, self.context, hint.tensor(), 0.8)
                 got = self.run_with(self.patch(hint, strength=0.8))
                 self.assertTrue(torch.equal(got, expected))
                 self.assertGreater((got - self.run_with()).abs().max(), 1e-3)
@@ -149,39 +150,39 @@ class Qwen21Control(unittest.TestCase):
         self.assertLess((nothing - plain).abs().mean(), (full - plain).abs().mean())
 
     def test_control_and_inpaint_units_become_one_run(self):
-        both = self.run_with(self.patch(build_hint(self.control, self.keep, self.source)))
-        control, inpaint = self.patch(), self.patch(build_hint(None, self.keep, self.source), inpaint=True)
+        both = self.run_with(self.patch(Hint(self.control, self.keep, self.source)))
+        control, inpaint = self.patch(), self.patch(Hint(None, self.keep, self.source))
         self.assertTrue(control.merge(inpaint))
         self.assertTrue(torch.equal(self.run_with(control), both))
         self.assertFalse(control.merge(self.patch()))
-        self.assertFalse(self.patch().merge(self.patch(build_hint(None, self.keep, self.source), inpaint=True,
+        self.assertFalse(self.patch().merge(self.patch(Hint(None, self.keep, self.source),
                                                        strength=0.5)))
 
     def test_two_controls_are_chained(self):
-        first, second = self.patch(), self.patch(build_hint(self.source, None, None), strength=0.5)
+        first, second = self.patch(), self.patch(Hint(self.source), strength=0.5)
         unet = patcher_for(self.model)
         first.register(unet)
         second.register(unet)
         self.assertEqual(registered(unet), [second, first])
-        two = self.run_with(self.patch(), self.patch(build_hint(self.source, None, None), strength=0.5))
+        two = self.run_with(self.patch(), self.patch(Hint(self.source), strength=0.5))
         self.assertFalse(torch.allclose(two, self.run_with(self.patch())))
 
     def test_a_control_image_per_picture(self):
         pair = torch.cat([self.control, self.source])
-        together = self.run_with(self.patch(build_hint(pair, None, None)))
+        together = self.run_with(self.patch(Hint(pair)))
         for i, image in enumerate((self.control, self.source)):
-            alone = self.run_with(self.patch(build_hint(image, None, None)), x=self.x[i:i + 1],
+            alone = self.run_with(self.patch(Hint(image)), x=self.x[i:i + 1],
                                   context=self.context[i:i + 1], sigma=self.sigma[:1])
             self.assertTrue(torch.allclose(together[i:i + 1], alone, atol=1e-5))
         # prompt and negative prompt in one call: [a, b, a, b]
-        doubled = self.run_with(self.patch(build_hint(pair, None, None)), x=self.x.repeat(2, 1, 1, 1),
+        doubled = self.run_with(self.patch(Hint(pair)), x=self.x.repeat(2, 1, 1, 1),
                                 context=self.context.repeat(2, 1, 1), sigma=self.sigma.repeat(2))
         self.assertTrue(torch.allclose(doubled[:2], together, atol=1e-5))
         self.assertTrue(torch.allclose(doubled[2:], together, atol=1e-5))
 
     def test_another_size_is_left_out_with_one_message(self):
         messages = []
-        patch = self.patch(torch.zeros(1, 129, H + 2, W), warn=messages.append)
+        patch = self.patch(Hint(torch.zeros(1, 64, H + 2, W)), warn=messages.append)
         self.assertTrue(torch.equal(self.run_with(patch), self.run_with()))
         self.run_with(patch)
         self.assertEqual(len(messages), 1)
@@ -196,7 +197,7 @@ class Qwen21Control(unittest.TestCase):
         from unittest import mock
 
         from lib_cnplus import loading
-        from lib_cnplus.qwen21.patcher import _build
+        from lib_cnplus.qwen21.patcher import QwenImage21ControlPatcher
 
         weights = {k: v.to(torch.bfloat16).contiguous() for k, v in self.branch.state_dict().items()}
         self.assertTrue(is_control_branch(weights))
@@ -206,13 +207,13 @@ class Qwen21Control(unittest.TestCase):
             path = str(Path(folder) / "union.safetensors")
             save_file(weights, path)
             with mock.patch.object(loading, "_cache_size", lambda: 1):
-                patcher = loading.cached(path, torch.float32, _build)
-                self.assertIs(loading.cached(path, torch.float32, _build), patcher)
-            hint = build_hint(self.control, None, None)
-            got = self.run_with(ControlPatch(patcher.model, hint))
+                patcher = loading.cached(path, torch.float32, QwenImage21ControlPatcher.build)
+                self.assertIs(loading.cached(path, torch.float32, QwenImage21ControlPatcher.build), patcher)
+            hint = Hint(self.control)
+            got = self.run_with(Qwen21Run(patcher.model, hint))
             rounded = branch()
             rounded.load_state_dict({k: v.float() for k, v in weights.items()})
-            self.assertTrue(torch.allclose(got, self.run_with(ControlPatch(rounded, hint)), atol=1e-5))
+            self.assertTrue(torch.allclose(got, self.run_with(Qwen21Run(rounded, hint)), atol=1e-5))
             loading._CACHE.clear()
 
 
@@ -235,16 +236,18 @@ class Patcher(unittest.TestCase):
         return QwenImage21ControlPatcher("unused")
 
     def test_control_image(self):
-        hint, inpaint = self.patcher().hint(self.model(), torch.rand(3, 3, 96, 64)[:1].repeat(3, 1, 1, 1), 6, 4)
-        self.assertFalse(inpaint)
+        hint = self.patcher().hint(self.model(), torch.rand(3, 3, 96, 64)[:1].repeat(3, 1, 1, 1), 6, 4)
+        self.assertIsNone(hint.source)
+        hint = hint.tensor()
         self.assertEqual(hint.shape, (1, 129, 6, 4))
         self.assertEqual(hint[:, 64:].abs().max(), 0)
 
     def test_inpaint_image(self):
         cond = torch.full((1, 3, 96, 64), 0.8)
         cond[:, :, :48] = -1.0
-        hint, inpaint = self.patcher().hint(self.model(), cond, 6, 4)
-        self.assertTrue(inpaint)
+        hint = self.patcher().hint(self.model(), cond, 6, 4)
+        self.assertIsNone(hint.control)
+        hint = hint.tensor()
         self.assertEqual(hint[:, :64].abs().max(), 0)
         self.assertEqual(hint[0, 64, :, 0].tolist(), [0, 0, 0, 1, 1, 1])
         self.assertTrue(torch.allclose(self.seen[0, :48, :, :3], torch.tensor(0.5)))

@@ -17,8 +17,10 @@ else:
         from modules_forge.shared import add_supported_control_model
 
         from lib_cnplus.qwen21.patcher import QwenImage21ControlPatcher
+        from lib_cnplus.zimage.patcher import ZImageControlPatcher
 
-        add_supported_control_model(QwenImage21ControlPatcher)
+        for patcher in (QwenImage21ControlPatcher, ZImageControlPatcher):
+            add_supported_control_model(patcher)
     except Exception:
         print("[ControlNet Plus] failed to enable, Forge Neo is unchanged:")
         traceback.print_exc()
