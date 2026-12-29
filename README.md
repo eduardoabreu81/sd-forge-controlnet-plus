@@ -12,6 +12,8 @@
 
 Use the ControlNets of newer models in Forge Neo's own **ControlNet Integrated** units. There is no new panel: put the file in your ControlNet folder and pick it in a unit, with the preprocessors, weight and steps you already know.
 
+<p align="center"><img src=".github/images/poses.jpg" alt="Two OpenPose skeletons, a climber with one hand on the mat and a skater on one leg, and the photos Krea 2, MOSS-Image, Z-Image Turbo and Qwen-Image 2.1 made with each one" width="1000"></p>
+
 | Model | File | What it does |
 | --- | --- | --- |
 | **Qwen-Image 2.1** | [Fun-Controlnet-Union](https://huggingface.co/alibaba-pai/Qwen-Image-2.1-Fun-Controlnet-Union) (7.55 GB) | Pose, Depth, Canny, Lineart, HED, MLSD, Scribble, Grayscale and inpainting |
@@ -50,7 +52,11 @@ It needs an up-to-date Forge Neo, one that loads Qwen-Image 2.1 by itself.
 
 What does not apply to a file is said under the picture.
 
+<p align="center"><img src=".github/images/depth.jpg" alt="A depth map of a narrow street and the flower market that Krea 2, MOSS-Image, Z-Image Turbo and Qwen-Image 2.1 made with it" width="1000"></p>
+
 ### MOSS-Image
+
+<p align="center"><img src=".github/images/moss-controls.jpg" alt="Canny, lineart, scribble, normal and segmentation maps of the same street, and the MOSS-Image picture made with each one" width="1000"></p>
 
 - Set **Settings > Stable Diffusion > [Moss-Image] Reference Method** to `ai-toolkit`: with `Disable`, Forge Neo leaves out the part of the text encoder that reads the control image
 - The LoRAs were made for MOSS-Image-SFT, with 30 steps and CFG 4
@@ -63,6 +69,12 @@ For Qwen-Image 2.1 and Z-Image (not its first Union version).
 - Pick the **Inpaint** Control Type (`inpaint_only` keeps the rest of the picture untouched) and draw the mask
 - **With a control too**: use one unit for the control and another for the inpainting, with the same ControlNet, weight and steps. They run as one, which is how the model was trained to take both, and take no longer than one unit
 
+### Tile
+
+<p align="center"><img src=".github/images/tile.jpg" alt="Part of a street photo enlarged 1.5x, and the same part after Z-Image Turbo with the Tile ControlNet: sharper stones, wall and bicycle" width="1000"></p>
+
+For Z-Image. In img2img, use the enlarged picture as the input and as the unit's picture, with the Tile file, a weight of 0.6 and a denoising strength of 0.6.
+
 ## 💡 Tips
 
 - Lower the **Control Weight** when the picture follows the control too closely
@@ -71,7 +83,6 @@ For Qwen-Image 2.1 and Z-Image (not its first Union version).
 - **Qwen-Image 2.1, Lineart**: use the `lineart_standard` preprocessor. With the thinner lines of `lineart_realistic`, `lineart_anime` and `lineart_coarse` the model paints the lines themselves
 - **Qwen-Image 2.1 Turbo**: 8 steps with a Shift of 1.9. The Shift of this model is an exponent: a much higher one makes blurry pictures
 - **Z-Image Turbo**: a Shift of 3 gives brighter pictures and cleaner inpainting with a control than 9
-- **Z-Image Tile**: in img2img, with the enlarged picture, start at a weight of 0.6
 - **MOSS-Image**: the control LoRAs work together with few-step LoRAs, on the Base model and on finetunes
 - **Krea 2**: both files work on Turbo, on Raw and on finetunes, and can be used together
 - **Control Mode** has no effect on these ControlNets; the message under the picture says so when it is set
