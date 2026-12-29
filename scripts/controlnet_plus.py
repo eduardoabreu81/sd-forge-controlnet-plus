@@ -19,6 +19,7 @@ else:
         from modules_forge.shared import add_supported_control_model
 
         from lib_cnplus import reference
+        from lib_cnplus.krea.forward import release
         from lib_cnplus.krea.patcher import KreaDepthLora, KreaPoseLora
         from lib_cnplus.moss.patcher import MossControlLora
         from lib_cnplus.qwen21.patcher import QwenImage21ControlPatcher
@@ -67,3 +68,6 @@ if ENABLED:
 
         def process_before_every_sampling(self, p, *args, **kwargs):
             reference.start_pass(p)
+
+        def post_sample(self, p, ps, *args):
+            release(p.sd_model.forge_objects.unet)

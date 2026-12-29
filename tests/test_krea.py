@@ -15,7 +15,7 @@ from safetensors.torch import save_file
 from tiny import build, patcher_for
 
 from lib_cnplus import hooks, lora, reference
-from lib_cnplus.krea.forward import KreaRun, attach
+from lib_cnplus.krea.forward import KreaRun, attach, reference_memory, release
 from lib_cnplus.krea.patcher import KreaDepthLora, KreaPoseLora
 
 SIZE = dict(features=64, tdim=32, txtdim=32, heads=2, kvheads=1, multiplier=2, layers=3, txtlayers=3, txtheads=2,
@@ -131,6 +131,14 @@ class Krea(unittest.TestCase):
         return out
 
 
+def ostris_forward(model, x, sigma, context, references):
+    """His nodes with kv_cache on, as the LoRA's author's workflow has them."""
+    model._unpack_context = lambda context: context
+    with torch.inference_mode():
+        seen = ostris._precompute_ref_kv(model, x.clone(), sigma, references, {})
+        return ostris._forward_with_cached_refs(model, x.clone(), sigma, context.clone(), seen, {})
+
+
 class Pose(Krea):
     KEYS = "lora_A.weight", "lora_B.weight", "diffusion_model."
 
@@ -146,17 +154,19 @@ class Pose(Krea):
         return patcher
 
     def test_the_forward_matches_ostris(self):
-        self.model._unpack_context = lambda context: context
         for x in (self.x, torch.randn(2, 16, 1, 5, 7)):  # an odd size is padded
             references = [torch.randn(1, 16, H, W), torch.randn(1, 16, 4, 4)]
-            with torch.inference_mode():
-                expected = ostris._forward_with_refs(self.model, x.clone(), self.sigma, self.context.clone(), references, {})
+            expected = ostris_forward(self.model, x, self.sigma, self.context, references)
             unet = patcher_for(self.model)
             attach(self.model)
             for r in references:
                 hooks.add_run(unet, KreaRun(reference=r))
             got = self.sample(unet, x)
             self.assertTrue(torch.allclose(got, expected, atol=1e-4), float((got - expected).abs().max()))
+            # the format without kv_cache is another one: with a real model, it gives dark spots
+            with torch.inference_mode():
+                joint = ostris._forward_with_refs(self.model, x.clone(), self.sigma, self.context.clone(), references, {})
+            self.assertGreater((joint - expected).abs().max(), 20 * (got - expected).abs().max())
             # and it is not what Forge's own edit mode makes of the same pictures
             dynamic_args.ref_latents = references
             self.assertFalse(torch.allclose(self.sample(patcher_for(self.model), x), expected, atol=1e-2))
@@ -170,15 +180,31 @@ class Pose(Krea):
             self.unit(process, strength).process_before_every_sampling(process, self.image, None, x=self.x)
             self.assertEqual(process.comments, [])
             by_hand = merged(self.tensors, *self.KEYS, strength=strength)
-            by_hand._unpack_context = lambda context: context
-            with torch.inference_mode():
-                expected = ostris._forward_with_refs(by_hand, self.x.clone(), self.sigma, self.context.clone(), [self.latent],
-                                                     {})
+            expected = ostris_forward(by_hand, self.x, self.sigma, self.context, [self.latent])
             got = self.sample(engine.forge_objects.unet)
             self.assertTrue(torch.allclose(got, expected, atol=1e-4), float((got - expected).abs().max()))
             self.assertGreater((got - plain).abs().max(), 1e-2)
         # nothing is left for the next generation, and Forge's forward is the one that runs
         self.assertTrue(torch.equal(self.sample(patcher_for(self.model)), plain))
+
+    def test_the_reference_goes_through_the_blocks_once(self):
+        unet = patcher_for(self.model)
+        attach(self.model)
+        run = KreaRun(reference=self.latent)
+        hooks.add_run(unet, run)
+        first = self.sample(unet)
+        seen = run.seen
+        self.assertEqual(len(seen), SIZE["layers"])
+        # what Forge is asked to leave free: 16 bits a number, these are 32
+        self.assertEqual(sum(t.nbytes for pair in seen for t in pair), 2 * reference_memory(self.model, self.latent))
+        self.assertTrue(torch.equal(self.sample(unet), first))
+        self.assertIs(run.seen, seen)
+        # one picture of the batch alone: the same set of keys and values
+        self.assertTrue(torch.allclose(self.sample(unet, self.x[:1]), first[:1], atol=1e-4))
+        self.assertIs(run.seen, seen)
+        release(unet)
+        self.assertIsNone(run.seen)
+        self.assertTrue(torch.equal(self.sample(unet), first))
 
     def test_the_prompt(self):
         engine = Engine(self.model)

@@ -9,7 +9,7 @@ from backend.args import dynamic_args
 from .. import hooks, lora
 from ..reference import ReferenceLoraPatcher, shrink
 from ..unit import PlusPatcher, fit, same_images, sigma_range
-from .forward import KreaRun, attach
+from .forward import KreaRun, attach, reference_memory
 
 EDIT_LAYER = re.compile(r"(?:diffusion_model|transformer)\.blocks\.\d+\.attn\.w[qkvo]\.lora_(?:A|down)\.")
 INPUT = re.compile(r"(?:(?:model\.)?diffusion_model\.|transformer\.)?first\.weight$")
@@ -42,7 +42,7 @@ class Pictures(str):
 
 
 class KreaPoseLora(ReferenceLoraPatcher):
-    """Krea 2 control LoRAs in ai-toolkit's edit format (OpenPose by thedeoxen)."""
+    """Krea 2 control LoRAs in ai-toolkit's edit format, trained with its kv_cache option (OpenPose by thedeoxen)."""
 
     NAME = "Krea 2 control LoRA"
     BASE = "Krea 2"
@@ -87,8 +87,10 @@ class KreaPoseLora(ReferenceLoraPatcher):
 
     def patch(self, unet, latent):
         unet, found = super().patch(unet, latent)
-        attach(unet.model.diffusion_model)
+        model = unet.model.diffusion_model
+        attach(model)
         hooks.add_run(unet, KreaRun(reference=latent))
+        unet.add_extra_preserved_memory_during_sampling(reference_memory(model, latent))
         return unet, found
 
 
