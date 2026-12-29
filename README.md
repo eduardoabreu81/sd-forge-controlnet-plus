@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/banner.jpg" alt="ControlNet Plus for Forge Neo banner"/>
+</p>
+
 # 🎛️ ControlNet Plus
 
 <div align="center">
@@ -16,13 +20,27 @@ Use the ControlNets of newer models in Forge Neo's own **ControlNet Integrated**
 
 | Model | File | What it does |
 | --- | --- | --- |
-| **Qwen-Image 2.1** | [Fun-Controlnet-Union](https://huggingface.co/alibaba-pai/Qwen-Image-2.1-Fun-Controlnet-Union) (7.55 GB) | Pose, Depth, Canny, Lineart, HED, MLSD, Scribble, Grayscale and inpainting |
+| **Qwen-Image 2.1** | [Fun-Controlnet-Union](https://huggingface.co/alibaba-pai/Qwen-Image-2.1-Fun-Controlnet-Union) (7.55 GB, [INT8](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/tree/main/model_patches) 3.78 GB) | Pose, Depth, Canny, Lineart, HED, MLSD, Scribble, Grayscale and inpainting |
 | **Z-Image Turbo** | [Fun-Controlnet-Union 2.1](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1) (6.71 GB, lite 2.02 GB) | Pose, Depth, Canny, HED, MLSD, Scribble, Gray and inpainting; **Tile** is a separate file there |
+| **Z-Image** (base) | [Fun-Controlnet-Union 2.1](https://huggingface.co/alibaba-pai/Z-Image-Fun-Controlnet-Union-2.1) (6.71 GB) | The same as Turbo's |
 | **MOSS-Image** | Control LoRAs by thedeoxen (290 MB each): [pose](https://huggingface.co/thedeoxen/MOSS-Image-pose-control-lora), [depth](https://huggingface.co/thedeoxen/MOSS-Image-depth-control-lora), [canny](https://huggingface.co/thedeoxen/MOSS-Image-canny-control-lora), [lineart](https://huggingface.co/thedeoxen/MOSS-Image-lineart-control-lora), [scribble](https://huggingface.co/thedeoxen/MOSS-Image-scribble-control-lora), [normal](https://huggingface.co/thedeoxen/MOSS-Image-normal-control-lora), [segmentation](https://huggingface.co/thedeoxen/MOSS-Image-segmentation-control-lora) | One control each |
 | **Krea 2** | [Pose](https://huggingface.co/thedeoxen/Krea-2-pose-controlnet) (229 MB), [depth](https://huggingface.co/Patil/Krea-2-depth-controlnet) (862 MB) | One control each |
 
 > [!Important]
 > No file of Forge Neo is changed, and its own ControlNets (SD 1.5, SDXL, Union, Anima) work as before.
+
+---
+
+## 🆕 What's New
+
+### v0.1.0 - First Release
+
+- **ControlNets for Qwen-Image 2.1, Z-Image, MOSS-Image and Krea 2** - in Forge Neo's own ControlNet Integrated units, with the preprocessors, weight and steps you already know
+- **Qwen-Image 2.1 and Z-Image** - one Union file for Pose, Depth, Canny, HED, MLSD, Scribble and Gray, Lineart on Qwen-Image 2.1, a region drawn on the unit, and a separate Tile file for Z-Image Turbo
+- **MOSS-Image** - seven control LoRAs: pose, depth, canny, lineart, scribble, normal and segmentation
+- **Krea 2** - pose and depth, alone or together
+- **Inpainting on Qwen-Image 2.1 and Z-Image** - a mask alone, or with a control in another unit
+- **Turbo, base, finetuned and quantized checkpoints** - the same control file works on them, except Z-Image's base model, which has its own
 
 ---
 
@@ -87,13 +105,37 @@ For Z-Image. In img2img, use the enlarged picture as the input and as the unit's
 - **Krea 2**: both files work on Turbo, on Raw and on finetunes, and can be used together
 - **Control Mode** has no effect on these ControlNets; the message under the picture says so when it is set
 - Two units with different controls add up, and each one takes its own time
-- Pictures made in tiles (MultiDiffusion) are not supported yet: the ControlNet is left out, and the message under the picture says so
+- Pictures made in tiles (MultiDiffusion) are not supported: the ControlNet is left out, and the message under the picture says so
+
+## 📖 Wiki
+
+The **[wiki](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/wiki)** has a page per model with its files and settings, inpainting, a gallery with the prompts, and what each message means.
 
 ## 🙏 Credits
 
 - **[alibaba-pai](https://huggingface.co/alibaba-pai)** - the Qwen-Image 2.1 (Qwen Research License) and Z-Image (Apache 2.0) ControlNets
 - **[thedeoxen](https://huggingface.co/thedeoxen)** - the MOSS-Image and Krea 2 pose control LoRAs
 - **[Patil](https://huggingface.co/Patil)** - the Krea 2 depth ControlNet
-- **[ostris](https://github.com/ostris/comfyui-krea2-ostris-edit)** - the Krea 2 edit format, ported from his nodes
+- **[ostris](https://github.com/ostris/comfyui-krea2-ostris-edit)** - the Krea 2 edit format, ported from these nodes
 - **[ComfyUI](https://github.com/Comfy-Org/ComfyUI)** - the implementation the Qwen-Image 2.1, Z-Image and MOSS-Image ones are ported from
 - **[Haoming02](https://github.com/Haoming02)** - Forge Neo
+
+The control files are not part of this extension; each one has its own license on its page.
+
+---
+
+## 📜 License
+
+AGPL-3.0 - see [LICENSE](LICENSE) and [NOTICE](NOTICE)
+
+---
+
+<div align="center">
+
+Made with ❤️ for the Stable Diffusion community
+
+**[Wiki](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/wiki)** • **[Report Bug](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/issues)** • **[Request Feature](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/issues)** • **[☕ Ko-fi](https://ko-fi.com/eduardoabreu81)**
+
+<sub>More Forge Neo extensions at <a href="https://eduardoabreu81.github.io/">eduardoabreu81.github.io</a></sub>
+
+</div>
