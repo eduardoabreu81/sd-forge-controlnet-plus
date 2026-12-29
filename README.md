@@ -66,6 +66,14 @@ For Qwen-Image 2.1 and Z-Image (not its first Union version).
 ## 💡 Tips
 
 - Lower the **Control Weight** when the picture follows the control too closely
+- **Qwen-Image 2.1, weight 0.7**: at 1, a photo prompt sometimes comes out as a drawing or as a card with made-up text; at 0.7 the pose stays and the photo is back. Another seed also helps
+- **Qwen-Image 2.1, editing a picture**: to give a person another pose, adding the skeleton as a second reference in **ImageStitch Integrated** keeps the scene better than a ControlNet; with a ControlNet, use a weight of 0.7. For clothes and backgrounds, no control is needed
+- **Qwen-Image 2.1, Lineart**: use the `lineart_standard` preprocessor. With the thinner lines of `lineart_realistic`, `lineart_anime` and `lineart_coarse` the model paints the lines themselves
+- **Qwen-Image 2.1 Turbo**: 8 steps with a Shift of 1.9. The Shift of this model is an exponent: a much higher one makes blurry pictures
+- **Z-Image Turbo**: a Shift of 3 gives brighter pictures and cleaner inpainting with a control than 9
+- **Z-Image Tile**: in img2img, with the enlarged picture, start at a weight of 0.6
+- **MOSS-Image**: the control LoRAs work together with few-step LoRAs, on the Base model and on finetunes
+- **Krea 2**: both files work on Turbo, on Raw and on finetunes, and can be used together
 - **Control Mode** has no effect on these ControlNets; the message under the picture says so when it is set
 - Two units with different controls add up, and each one takes its own time
 - Pictures made in tiles (MultiDiffusion) are not supported yet: the ControlNet is left out, and the message under the picture says so
