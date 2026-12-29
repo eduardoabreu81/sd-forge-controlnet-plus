@@ -24,22 +24,20 @@ from backend.modules.k_prediction import PredictionFlux
 from lib_controlnet import global_state
 from lib_controlnet.external_code import ControlNetUnit
 from modules.processing import StableDiffusionProcessing, StableDiffusionProcessingTxt2Img
-from modules_forge.shared import add_supported_control_model
+from modules_forge.shared import supported_control_models, supported_preprocessors
 from test_qwen21 import H, W, base_model, branch, patcher_for
+import test_moss
 import test_zimage
 
 from lib_cnplus import hooks, loading
 from lib_cnplus.qwen21.patch import registered
-from lib_cnplus.qwen21.patcher import QwenImage21ControlPatcher
-from lib_cnplus.zimage.patcher import ZImageControlPatcher
 from modules import script_loading
 
 CONTROLNET = script_loading.load_module(os.path.join(forge_env.FORGE, "extensions-builtin", "sd_forge_controlnet",
                                                      "scripts", "controlnet.py"))
 script_loading.load_module(os.path.join(forge_env.FORGE, "extensions-builtin", "forge_preprocessor_inpaint", "scripts",
                                         "preprocessor_inpaint.py"))
-add_supported_control_model(QwenImage21ControlPatcher)
-add_supported_control_model(ZImageControlPatcher)
+PLUS = script_loading.load_module(str(forge_env.ROOT / "scripts" / "controlnet_plus.py"))
 
 
 class FakeVAE:
@@ -246,6 +244,64 @@ class Units(unittest.TestCase):
         # the Qwen-Image 2.1 model is not touched by it
         p, _ = self.run_units(self.unit())
         self.assertEqual(hooks.runs(p.sd_model.forge_objects.unet), [])
+
+    def test_the_seven_moss_units(self):
+        """Every file the way Forge runs a generation: process, process_batch, the prompts, then the sampling."""
+        from backend.args import dynamic_args
+
+        from lib_cnplus import lora, reference
+
+        self.addCleanup(dynamic_args.reset)
+        self.addCleanup(lora._FILES.clear)
+        base = test_moss.base_model()
+        load = mock.patch("lib_cnplus.moss.patcher.memory_management.load_model_gpu", lambda *a: None)
+        load.start()
+        self.addCleanup(load.stop)
+        kinds = "pose", "depth", "canny", "lineart", "scribble", "normal", "segmentation"
+        for kind in kinds:
+            path = str(Path(self.folder.name) / f"moss_image_sft_{kind}_control_lora.safetensors")
+            test_moss.lora_file(path, seed=len(kind))
+            global_state.controlnet_filename_dict[Path(path).stem] = path
+            for ours_first in (False, True):
+                with self.subTest(kind=kind, ours_first=ours_first):
+                    engine = test_moss.Engine(base)
+                    engine.is_sdxl = False
+                    p, unit = self.process(), self.unit()
+                    p.__dict__.update(test_model=engine, iteration=0)
+                    unit.model = Path(path).stem
+                    controlnet, plus = CONTROLNET.ControlNetForForgeOfficial(), PLUS.ControlNetPlus()
+                    plus.before_process(p)
+                    controlnet.process(p, unit)
+                    plus.process_batch(p)
+                    engine.get_learned_conditioning(["a dancer"])
+                    self.assertEqual(len(engine.calls[0][1]), 1)
+                    x = torch.randn(1, 128, H, W)
+                    steps = [lambda: controlnet.process_before_every_sampling(p, unit, x=x, noise=x),
+                             lambda: plus.process_before_every_sampling(p, x=x, noise=x)]
+                    for step in reversed(steps) if ours_first else steps:
+                        step()
+                    self.assertEqual([tuple(r.shape) for r in dynamic_args.ref_latents], [(1, 128, H, W)])
+                    self.assertEqual(len(engine.forge_objects.unet.patches), test_moss.LAYERS * len(test_moss.OUT))
+                    self.assertEqual(p.comments, {})
+                    # the next one, without a unit, is Forge's alone
+                    after = self.process()
+                    after.__dict__["test_model"] = engine
+                    plus.before_process(after)
+                    plus.process_batch(after)
+                    self.assertNotIn("get_learned_conditioning", engine.__dict__)
+        self.assertIsNone(reference._encoded)
+
+    def test_entry_point(self):
+        self.assertTrue(PLUS.ENABLED)
+        self.assertEqual([c.__name__ for c in supported_control_models[:3]],
+                         ["MossControlLora", "ZImageControlPatcher", "QwenImage21ControlPatcher"])
+        openpose = types.SimpleNamespace(name="openpose", tags=["OpenPose"], model_filename_filters=["openpose"])
+        with mock.patch.dict(supported_preprocessors, {"openpose": openpose}), mock.patch.object(
+                global_state, "controlnet_names", ["None", "moss_image_sft_pose_control_lora"]):
+            global_state.get_sorted_preprocessors.cache_clear()
+            PLUS.list_pose_files()
+            self.assertIn("moss_image_sft_pose_control_lora", global_state.get_filtered_controlnet_names("OpenPose"))
+        global_state.get_sorted_preprocessors.cache_clear()
 
 
 if __name__ == "__main__":

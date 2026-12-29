@@ -1,5 +1,7 @@
 """Small models with random weights, and the ModelPatcher around one, for the tests."""
 
+import types
+
 import forge_env  # noqa: F401
 import torch
 from backend.operations import using_forge_operations
@@ -31,9 +33,11 @@ def build(cls, *args, seed=0, scale=0.15, **kwargs):
         return fill(cls(*args, **kwargs), seed, scale)
 
 
-def patcher_for(model):
+def patcher_for(model, repo=""):
+    model.config = getattr(model, "config", {})  # Forge's loader sets it
     holder = torch.nn.Module()
     holder.diffusion_model = model
+    holder.config = types.SimpleNamespace(huggingface_repo=repo)
     unet = UnetPatcher.__new__(UnetPatcher)
     ModelPatcher.__init__(unet, holder, torch.device("cpu"), torch.device("cpu"))
     unet.controlnet_linked_list = None
