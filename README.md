@@ -42,7 +42,7 @@ You need one file for the model you use, not all of them. MOSS-Image's and Krea 
 - **MOSS-Image** - seven control LoRAs: pose, depth, canny, lineart, scribble, normal and segmentation
 - **Krea 2** - pose and depth, alone or together
 - **Inpainting on Qwen-Image 2.1 and Z-Image** - a mask alone, or with a control in another unit
-- **Turbo, base, finetuned and quantized checkpoints** - the same control file works on them, except Z-Image's base model, which has its own
+- **One file for every version of a model** - the same control file works on its Turbo, base, finetuned and quantized (INT8...) checkpoints. Only Z-Image needs two: one for Turbo and another for the base model
 
 Full version history: [Changelog](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/wiki/Changelog) on the wiki.
 
