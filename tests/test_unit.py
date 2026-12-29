@@ -30,7 +30,7 @@ import test_krea
 import test_moss
 import test_zimage
 
-from lib_cnplus import hooks, loading
+from lib_cnplus import hooks, loading, reference
 from lib_cnplus.qwen21.patch import registered
 from modules import script_loading
 
@@ -116,6 +116,18 @@ class Units(unittest.TestCase):
     def unit(self, module="None", mask=False, **options):
         return ControlNetUnit(enabled=True, module=module, model="union", image=self.picture, processor_res=512,
                               threshold_a=1, threshold_b=1, image_fg=self.drawn if mask else None, **options)
+
+    def test_batch_prompt_encoding(self):
+        try:
+            from modules import conditioning_batch, shared
+        except ImportError:
+            self.skipTest("this Forge Neo has no Batch Prompt Encoding")
+        p = self.process()
+        p.is_hr_pass, p.refiner_checkpoint, p.override_settings = False, None, {}
+        with mock.patch.dict(shared.opts.data, deferred_sampling_group_size=4):
+            self.assertEqual(conditioning_batch.group_size(p), 4)
+            reference.encode_alone(p)
+            self.assertEqual(conditioning_batch.group_size(p), 1)
 
     def test_a_control_unit(self):
         plain = self.sample(self.process(), self.x)

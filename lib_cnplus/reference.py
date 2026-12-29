@@ -7,6 +7,7 @@ when a batch starts (activate, from the extension's own script) and when each sa
 
 import hashlib
 import math
+import sys
 
 import torch
 
@@ -50,6 +51,16 @@ class References:
             return False
         self.passed, self.latents = current, []
         return True
+
+
+def encode_alone(process) -> None:
+    """Forge's "Batch Prompt Encoding" keeps the prompts of a group of generations by their text; here each one also
+    depends on its control image, so this generation does not take part."""
+    option = "deferred_sampling_group_size"
+    opts = getattr(sys.modules.get("modules.shared"), "opts", None)
+    if option in getattr(opts, "data_labels", ()):
+        # a new dict: the generations of a script can share theirs
+        process.override_settings = {**(process.override_settings or {}), option: 1}
 
 
 def of(process) -> References | None:
@@ -137,6 +148,7 @@ class ReferenceLoraPatcher(PlusPatcher):
         references = of(process)
         if references is None:
             references = process.__dict__[_KEY] = References(type(self))
+            encode_alone(process)
         # the inpaint preprocessors' -1 has no meaning here
         references.images.append(cond[:1].clamp(0, 1))
         self.ready = True

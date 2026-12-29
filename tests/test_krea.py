@@ -1,5 +1,6 @@
 """Krea 2 control LoRAs on Forge Neo's own model."""
 
+import sys
 import tempfile
 import types
 import unittest
@@ -215,6 +216,16 @@ class Pose(Krea):
         self.assertEqual(engine.calls, [("Picture 1: <image>a dancer", [(1, H * 8, W * 8, 3)])])
         self.assertEqual(engine.text_processing_engine_qwen.vision_block, "<image>")
         self.assertIsNone(engine.ini_latent)
+
+    def test_its_prompts_are_not_encoded_in_a_group(self):
+        option = "deferred_sampling_group_size"
+        for labels, expected in (({option: None}, {option: 1}), ({}, {})):  # an older Forge Neo does not have it
+            process = Process(Engine(self.model))
+            process.override_settings = {}
+            shared = types.SimpleNamespace(opts=types.SimpleNamespace(data_labels=labels))
+            with mock.patch.dict(sys.modules, {"modules.shared": shared}):
+                self.unit(process)
+            self.assertEqual(process.override_settings, expected)
 
     def test_another_extension_on_the_class(self):
         """krea2-edit-forge-neo replaces the class's forward: it is the one that runs without a unit."""
