@@ -44,6 +44,8 @@ You need one file for the model you use, not all of them. MOSS-Image's and Krea 
 - **Inpainting on Qwen-Image 2.1 and Z-Image** - a mask alone, or with a control in another unit
 - **Turbo, base, finetuned and quantized checkpoints** - the same control file works on them, except Z-Image's base model, which has its own
 
+Full version history: [Changelog](https://github.com/eduardoabreu81/sd-forge-controlnet-plus/wiki/Changelog) on the wiki.
+
 ---
 
 ## 📥 Installation
